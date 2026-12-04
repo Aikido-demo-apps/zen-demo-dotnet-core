@@ -1,7 +1,6 @@
 using System.Net;
 using Aikido.Zen.Core;
 using Aikido.Zen.DotNetCore;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using zen_demo_dotnet;
@@ -67,29 +66,15 @@ builder.Services.AddHostedService<StoredSsrfBackgroundService>();
 // Create app
 var app = builder.Build();
 
-// Allow XForwardedFor
-var forwardedHeadersoptions = new ForwardedHeadersOptions
+// QA tests cover both ways Zen gets the client IP:
+// - from `X-Forwarded-For` when proxy trust enabled
+// - from ASP.NET Core when proxy trust disabled
+var trustProxy = Environment.GetEnvironmentVariable("AIKIDO_TRUST_PROXY")?.Trim().ToLowerInvariant();
+if (trustProxy is "false" or "0" or "no" or "n" or "off")
 {
-    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
-    ForwardLimit = 5,
-};
+    app.UseForwardedHeaders();
+}
 
-// only for demo purposes
-forwardedHeadersoptions.KnownNetworks.Clear();
-forwardedHeadersoptions.KnownProxies.Clear();
-
-app.UseForwardedHeaders(forwardedHeadersoptions);
-
-// Fly.io specific middleware to set the client IP address
-// https://fly.io/docs/networking/request-headers/
-//app.Use(async (context, next) =>
-//{
-//    if (context.Request.Headers.ContainsKey("Fly-Client-IP") && IPAddress.TryParse(context.Request.Headers["Fly-Client-IP"].ToString(), out var clientIp))
-//    {
-//        context.Connection.RemoteIpAddress = clientIp;
-//    }
-//    await next(context);
-//});
 
 // Catch Aikido exceptions and other unhandled exceptions and return 500 status code
 // This matches the behavior of other demo apps (Node.js, Python, etc.)
